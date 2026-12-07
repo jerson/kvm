@@ -435,7 +435,7 @@ bump-version:
 # and its default make target unchanged.
 IMAGE_REPO_DIR := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
 DOCKER ?= docker
-REGISTRY ?= ghcr.io/your-account
+REGISTRY ?= ghcr.io/jerson
 TAG ?= latest
 PLATFORM ?= linux/amd64
 UI_IMAGE ?= $(REGISTRY)/kvm-cloud-ui
