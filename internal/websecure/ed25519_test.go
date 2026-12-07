@@ -1,7 +1,12 @@
 package websecure
 
 import (
+	"bytes"
+	"crypto/ed25519"
+	"crypto/tls"
+	"encoding/pem"
 	"os"
+	"path/filepath"
 	"testing"
 )
 
@@ -19,37 +24,53 @@ C4wh9peIJDFocLBEAYTQpEMKxa4s0AIRxD+a7aCS5oz0e/0I
 	fixtureEd25519PrivateKey = `-----BEGIN PRIVATE KEY-----
 MC4CAQAwBQYDK2VwBCIEIKV08xUsLRHBfMXqZwxVRzIbViOp8G7aQGjPvoRFjujB
 -----END PRIVATE KEY-----`
-
-	certStore  *CertStore
-	certSigner *SelfSigner
 )
 
-func TestMain(m *testing.M) {
-	tlsStorePath, err := os.MkdirTemp("", "jktls.*")
-	if err != nil {
-		defaultLogger.Fatal().Err(err).Msg("failed to create temp directory")
+func TestSaveAndReloadEd25519Certificate(t *testing.T) {
+	const hostname = "ed25519-test.jetkvm.com"
+	dir := t.TempDir()
+	store := NewCertStore(dir, nil)
+	if err, warning := store.ValidateAndSaveCertificate(hostname, fixtureEd25519Certificate, fixtureEd25519PrivateKey, true); err != nil || warning != nil {
+		t.Fatalf("failed to save certificate: error=%v, warning=%v", err, warning)
 	}
-
-	certStore = NewCertStore(tlsStorePath, nil)
-	certStore.LoadCertificates()
-
-	certSigner = NewSelfSigner(
-		certStore,
-		nil,
-		"ci.jetkvm.com",
-		"JetKVM",
-		"JetKVM",
-		"JetKVM",
-	)
-
-	m.Run()
-
-	os.RemoveAll(tlsStorePath)
+	assertReloadedEd25519Certificate(t, dir, hostname)
 }
 
-func TestSaveEd25519Certificate(t *testing.T) {
-	err, _ := certStore.ValidateAndSaveCertificate("ed25519-test.jetkvm.com", fixtureEd25519Certificate, fixtureEd25519PrivateKey, true)
+func TestReloadLegacyEd25519Certificate(t *testing.T) {
+	const hostname = "ed25519-test.jetkvm.com"
+	dir := t.TempDir()
+	cert, err := tls.X509KeyPair([]byte(fixtureEd25519Certificate), []byte(fixtureEd25519PrivateKey))
 	if err != nil {
-		t.Fatalf("failed to save certificate: %v", err)
+		t.Fatalf("invalid test fixture: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, hostname+".crt"), []byte(fixtureEd25519Certificate), 0600); err != nil {
+		t.Fatal(err)
+	}
+	legacyKey := pem.EncodeToMemory(&pem.Block{Type: "ED25519 PRIVATE KEY", Bytes: cert.PrivateKey.(ed25519.PrivateKey)})
+	if err := os.WriteFile(filepath.Join(dir, hostname+".key"), legacyKey, 0600); err != nil {
+		t.Fatal(err)
+	}
+	assertReloadedEd25519Certificate(t, dir, hostname)
+}
+
+func assertReloadedEd25519Certificate(t *testing.T, dir, hostname string) {
+	t.Helper()
+	freshStore := NewCertStore(dir, nil)
+	freshStore.LoadCertificates()
+	got := freshStore.GetCertificate(hostname)
+	if got == nil {
+		t.Fatal("certificate was not loaded from disk")
+	}
+
+	want, err := tls.X509KeyPair([]byte(fixtureEd25519Certificate), []byte(fixtureEd25519PrivateKey))
+	if err != nil {
+		t.Fatalf("invalid test fixture: %v", err)
+	}
+	if len(got.Certificate) != 1 || !bytes.Equal(got.Certificate[0], want.Certificate[0]) {
+		t.Fatal("reloaded certificate differs from the original")
+	}
+	key, ok := got.PrivateKey.(ed25519.PrivateKey)
+	if !ok || !key.Equal(want.PrivateKey) {
+		t.Fatal("reloaded Ed25519 key differs from the original")
 	}
 }

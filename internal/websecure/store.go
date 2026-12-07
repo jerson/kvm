@@ -152,7 +152,7 @@ func (s *CertStore) loadCertificate(hostname string) {
 	keyFile := path.Join(s.storePath, hostname+".key")
 	crtFile := path.Join(s.storePath, hostname+".crt")
 
-	cert, err := tls.LoadX509KeyPair(crtFile, keyFile)
+	cert, err := loadStoredKeyPair(crtFile, keyFile)
 	if err != nil {
 		s.log.Error().Err(err).Str("hostname", hostname).Msg("Failed to load certificate")
 		return
