@@ -389,6 +389,7 @@ if (isOnDevice) {
           children: [
             {
               index: true,
+              Component: () => null,
               loader: async () => {
                 await checkAuth();
                 return redirect(`/devices`);
