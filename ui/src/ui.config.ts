@@ -2,11 +2,30 @@ const toBoolean = (value: string | undefined) => {
   if (!value) return false;
   return ["1", "true", "yes", "y"].includes(value.toLowerCase().trim());
 };
-// A cloud build without VITE_CLOUD_API calls the server that served the page.
+
+declare global {
+  interface Window {
+    __JETKVM_RUNTIME_CONFIG__?: {
+      CLOUD_API?: string;
+      CLOUD_AUTH_PROVIDERS?: string;
+    };
+  }
+}
+
+const runtimeConfig = window.__JETKVM_RUNTIME_CONFIG__ || {};
+
 export const CLOUD_API =
-  import.meta.env.MODE === "device"
-    ? import.meta.env.VITE_CLOUD_API
-    : import.meta.env.VITE_CLOUD_API || window.location.origin;
+  runtimeConfig.CLOUD_API ||
+  import.meta.env.VITE_CLOUD_API ||
+  (import.meta.env.MODE === "device" ? undefined : window.location.origin);
+export const CLOUD_AUTH_PROVIDERS = (
+  runtimeConfig.CLOUD_AUTH_PROVIDERS ||
+  import.meta.env.VITE_CLOUD_AUTH_PROVIDERS ||
+  "google"
+)
+  .split(",")
+  .map((provider: string) => provider.trim().toLowerCase())
+  .filter(Boolean);
 
 export const CLOUD_BACKWARDS_COMPATIBLE_VERSION =
   import.meta.env.VITE_CLOUD_BACKWARDS_COMPATIBLE_VERSION || "0.5.0";

@@ -1,0 +1,22 @@
+
+# Development builds receive private configuration only at runtime.
+.env*
+**/.env*
+.local
+**/.local
+node_modules
+**/node_modules
+.git
+**/.git
+dist
+**/dist
+.cache
+**/.cache
+certs
+**/certs
+**/*.pem
+**/*.key
+**/*.p12
+**/*.pfx
+test-results
+playwright-report
