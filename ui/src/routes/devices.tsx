@@ -10,6 +10,7 @@ import { LinkButton } from "@components/Button";
 import EmptyCard from "@components/EmptyCard";
 import DashboardNavbar from "@components/Header";
 import KvmCard from "@components/KvmCard";
+import { useLogoutTransition } from "@hooks/logout-transition";
 import { User } from "@hooks/stores";
 import { m } from "@localizations/messages";
 
@@ -49,7 +50,13 @@ export default function DevicesRoute() {
   const [devices, setDevices] = useState<CloudDevice[]>(loaded ?? []);
   if (loaded && loaded !== devices) setDevices(loaded);
   const revalidate = useRevalidator();
-  useInterval(revalidate.revalidate, 4000);
+  const logoutPending = useLogoutTransition(state => state.pending);
+  useInterval(
+    () => {
+      if (!useLogoutTransition.getState().pending) revalidate.revalidate();
+    },
+    logoutPending ? null : 4000,
+  );
   return (
     <div className="relative h-full bg-column">
       <div className="grid h-full grid-rows-(--grid-headerBody) select-none">
@@ -57,6 +64,7 @@ export default function DevicesRoute() {
           isLoggedIn={!!user}
           links={[{ title: "Cloud devices", to: "/devices" }]}
           userEmail={user?.email}
+          logoutProvider={user?.oidcLogoutProvider}
           picture={user?.picture}
         />
 

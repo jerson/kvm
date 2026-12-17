@@ -30,6 +30,7 @@
     "i18n:find-dupes": "python3 ./tools/find_duplicate_translations.py",
     "test:e2e": "playwright test",
     "test:unit": "node tools/run-unit-tests.mjs",
+    "test:cloud-auth": "npm run i18n:compile && playwright test --config playwright.cloud.config.ts",
     "prepare": "cd .. && husky ui/.husky"
   },
   "dependencies": {

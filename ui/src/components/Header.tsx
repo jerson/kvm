@@ -1,6 +1,7 @@
 import { DevicesIcon } from "@solar-icons/react/linear/devices";
 import { Logout2Icon } from "@solar-icons/react/linear/logout-2";
 import { UserCircleIcon } from "@solar-icons/react/linear/user-circle";
+import { useCallback, useState } from "react";
 import { useNavigate } from "react-router";
 
 import api from "@/api";
@@ -12,6 +13,7 @@ import LogoWhiteIcon from "@assets/logo-white.svg";
 import { Button } from "@components/Button";
 import Container from "@components/Container";
 import { Menu } from "@components/Menu";
+import { useLogoutTransition } from "@hooks/logout-transition";
 import { useUiStore, useUserStore } from "@hooks/stores";
 import usePhoneLayout from "@hooks/usePhoneLayout";
 import { m } from "@localizations/messages.js";
@@ -19,6 +21,7 @@ import { m } from "@localizations/messages.js";
 interface UserProps {
   isLoggedIn: boolean;
   userEmail?: string;
+  logoutProvider?: string;
   picture?: string;
   links?: { title: string; to: string }[];
 }
@@ -33,21 +36,66 @@ export function NavbarBrand() {
   );
 }
 
-export function NavbarUser({ isLoggedIn, userEmail, picture, links = [] }: UserProps) {
+export function NavbarUser({
+  isLoggedIn,
+  userEmail,
+  logoutProvider,
+  picture,
+  links = [],
+}: UserProps) {
   const setUser = useUserStore(state => state.setUser);
   const setDisableVideoFocusTrap = useUiStore(state => state.setDisableVideoFocusTrap);
+  const [logoutBusy, setLogoutBusy] = useState(false);
   const navigate = useNavigate();
+  const onLogout = useCallback(
+    async (providerLogout = false) => {
+      if (logoutBusy) return;
+      setLogoutBusy(true);
+      useLogoutTransition.getState().setPending(true);
+      let leavingForProvider = false;
+      try {
+        const logoutUrl = isOnDevice ? `${DEVICE_API}/auth/logout` : `${CLOUD_API}/logout`;
+        const res = await api.POST(
+          logoutUrl,
+          !isOnDevice && providerLogout ? { providerLogout: true } : undefined,
+        );
+        if (!res.ok) return;
+        if (!isOnDevice && providerLogout) {
+          const body = await res.json().catch(() => ({}));
+          if (typeof body.redirectTo === "string") {
+            try {
+              const target = new URL(body.redirectTo);
+              if (
+                ["https:", "http:"].includes(target.protocol) &&
+                !target.username &&
+                !target.password
+              ) {
+                // Keep client auth stable until the full-document navigation.
+                // Clearing it first can trigger a competing local auth redirect.
+                // The server has already revoked this session.
+                window.location.replace(target.href);
+                leavingForProvider = true;
+                return;
+              }
+            } catch {
+              /* The local session is already cleared; finish locally. */
+            }
+          }
+        }
+        // Local logout stays local; device logout keeps its existing contract.
+        setUser(null);
+        navigate("/");
+      } finally {
+        if (!leavingForProvider) {
+          useLogoutTransition.getState().setPending(false);
+          setLogoutBusy(false);
+        }
+      }
+    },
+    [navigate, setUser, logoutBusy],
+  );
 
   if (!isLoggedIn) return null;
-
-  const logOut = async () => {
-    const logoutUrl = isOnDevice ? `${DEVICE_API}/auth/logout` : `${CLOUD_API}/logout`;
-    const res = await api.POST(logoutUrl);
-    if (!res.ok) return;
-
-    setUser(null);
-    navigate("/");
-  };
 
   return (
     <div className="inline-flex shrink-0 items-center rounded-lg bg-surface p-0.5 [&_svg]:size-[18px]">
@@ -68,8 +116,23 @@ export function NavbarUser({ isLoggedIn, userEmail, picture, links = [] }: UserP
             label: m.log_out(),
             section: userEmail,
             icon: Logout2Icon,
-            onSelect: () => void logOut(),
+            disabled: logoutBusy,
+            className: "min-h-11",
+            onSelect: () => void onLogout(),
           },
+          ...(!isOnDevice && logoutProvider
+            ? [
+                {
+                  id: "log-out-provider",
+                  label: m.log_out_provider({ provider: logoutProvider }),
+                  section: userEmail,
+                  icon: Logout2Icon,
+                  disabled: logoutBusy,
+                  className: "min-h-11",
+                  onSelect: () => void onLogout(true),
+                },
+              ]
+            : []),
         ]}
         trigger={props => (
           <Button

@@ -19,6 +19,7 @@ const loader: LoaderFunction = async ({ request }: LoaderFunctionArgs) => {
   const deviceId = searchParams.get("deviceId");
   const oidcGoogle = searchParams.get("oidcGoogle");
   const state = searchParams.get("state");
+  const cloudIdentity = searchParams.get("cloudIdentity");
 
   const [cloudStateResponse, registerResponse] = await Promise.all([
     api.GET(`${DEVICE_API}/cloud/state`),
@@ -26,6 +27,7 @@ const loader: LoaderFunction = async ({ request }: LoaderFunctionArgs) => {
       token: tempToken,
       oidcGoogle,
       state,
+      cloudIdentity,
     }),
   ]);
 

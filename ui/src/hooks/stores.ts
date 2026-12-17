@@ -26,6 +26,7 @@ export type AvailableTerminalTypes = "kvm" | "serial" | "cdcacm" | "guest" | "no
 
 export interface User {
   sub: string;
+  oidcLogoutProvider?: string;
   email?: string;
   picture?: string;
 }

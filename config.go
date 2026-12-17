@@ -104,6 +104,7 @@ type Config struct {
 	TailscaleControlURL  string               `json:"tailscale_control_url,omitempty"`
 	NetbirdEnabled       bool                 `json:"netbird_enabled,omitempty"`
 	NetbirdManagementURL string               `json:"netbird_management_url,omitempty"`
+	CloudIdentity        string               `json:"cloud_identity,omitempty"`
 	GoogleIdentity       string               `json:"google_identity"`
 	JigglerEnabled       bool                 `json:"jiggler_enabled"`
 	JigglerConfig        *JigglerConfig       `json:"jiggler_config"`
@@ -447,6 +448,7 @@ func redactConfigForDiagnostics(c *Config) Config {
 	redacted.LocalAuthToken = ""
 	redacted.HashedPassword = ""
 	redacted.GoogleIdentity = ""
+	redacted.CloudIdentity = ""
 
 	if redacted.MqttConfig != nil {
 		mqttConfig := *redacted.MqttConfig

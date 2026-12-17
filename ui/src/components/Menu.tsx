@@ -21,6 +21,7 @@ export interface MenuItem {
   icon?: FC<{ className?: string }>;
   signal?: "on" | "live";
   disabled?: boolean;
+  className?: string;
   onSelect: () => void;
 }
 
@@ -191,7 +192,10 @@ export function Menu({
                       tabIndex={-1}
                       disabled={item.disabled}
                       data-focus={active === index && !item.disabled ? "" : undefined}
-                      className="relative flex w-full cursor-default items-center gap-x-2 rounded-md px-2 py-1.5 text-left text-[13px] leading-5 font-medium whitespace-nowrap text-ink outline-none select-none disabled:opacity-50"
+                      className={cx(
+                        "relative flex w-full cursor-default items-center gap-x-2 rounded-md px-2 py-1.5 text-left text-[13px] leading-5 font-medium whitespace-nowrap text-ink outline-none select-none disabled:opacity-50",
+                        item.className,
+                      )}
                       onPointerMove={() => point(index)}
                       onClick={() => {
                         change(false);

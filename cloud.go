@@ -26,10 +26,11 @@ import (
 )
 
 type CloudRegisterRequest struct {
-	Token      string `json:"token"`
-	CloudAPI   string `json:"cloudApi"`
-	OidcGoogle string `json:"oidcGoogle"`
-	State      string `json:"state"`
+	Token         string `json:"token"`
+	CloudAPI      string `json:"cloudApi"`
+	OidcGoogle    string `json:"oidcGoogle"`
+	State         string `json:"state"`
+	CloudIdentity string `json:"cloudIdentity"`
 }
 
 const cloudAdoptionCodeLifetime = 10 * time.Minute
@@ -311,32 +312,38 @@ func handleCloudRegister(c *gin.Context) {
 		return
 	}
 
-	if tokenResp.GoogleClientID == "" {
-		c.JSON(500, gin.H{"error": "The cloud did not send its Google client ID"})
-		return
-	}
+	if req.CloudIdentity != "" && req.OidcGoogle == "" {
+		config.CloudIdentity = req.CloudIdentity
+		config.GoogleIdentity = ""
+	} else {
+		if tokenResp.GoogleClientID == "" {
+			c.JSON(500, gin.H{"error": "The cloud did not send its Google client ID"})
+			return
+		}
 
-	provider, err := oidc.NewProvider(c, googleOIDCIssuer)
-	if err != nil {
-		cloudLogger.Error().Err(err).Msg("failed to initialize OIDC provider")
-		c.JSON(500, gin.H{"error": "Failed to initialize OIDC provider"})
-		return
-	}
+		provider, err := oidc.NewProvider(c, googleOIDCIssuer)
+		if err != nil {
+			cloudLogger.Error().Err(err).Msg("failed to initialize OIDC provider")
+			c.JSON(500, gin.H{"error": "Failed to initialize OIDC provider"})
+			return
+		}
 
-	oidcConfig := &oidc.Config{
-		ClientID: tokenResp.GoogleClientID,
-	}
+		oidcConfig := &oidc.Config{
+			ClientID: tokenResp.GoogleClientID,
+		}
 
-	verifier := provider.Verifier(oidcConfig)
-	idToken, err := verifier.Verify(c, req.OidcGoogle)
-	if err != nil {
-		cloudLogger.Warn().Err(err).Msg("OIDC token verification failed")
-		c.JSON(400, gin.H{"error": "Invalid OIDC token"})
-		return
-	}
+		verifier := provider.Verifier(oidcConfig)
+		idToken, err := verifier.Verify(c, req.OidcGoogle)
+		if err != nil {
+			cloudLogger.Warn().Err(err).Msg("OIDC token verification failed")
+			c.JSON(400, gin.H{"error": "Invalid OIDC token"})
+			return
+		}
 
+		config.GoogleIdentity = idToken.Audience[0] + ":" + idToken.Subject
+		config.CloudIdentity = req.CloudIdentity
+	}
 	config.CloudToken = tokenResp.SecretToken
-	config.GoogleIdentity = idToken.Audience[0] + ":" + idToken.Subject
 
 	// Save the updated configuration
 	if err := SaveConfig(); err != nil {
@@ -458,6 +465,18 @@ func runWebsocketClient() error {
 }
 
 func authenticateSession(ctx context.Context, c *websocket.Conn, req WebRTCSessionRequest) error {
+	if config.CloudIdentity != "" {
+		if req.CloudIdentity == "" {
+			_ = wsjson.Write(context.Background(), c, gin.H{"error": "missing cloud identity"})
+			return fmt.Errorf("missing cloud identity")
+		}
+		if config.CloudIdentity != req.CloudIdentity {
+			_ = wsjson.Write(context.Background(), c, gin.H{"error": "cloud identity mismatch"})
+			return fmt.Errorf("cloud identity mismatch")
+		}
+		return nil
+	}
+
 	oidcCtx, cancelOIDC := context.WithTimeout(ctx, CloudOidcRequestTimeout)
 	defer cancelOIDC()
 	provider, err := oidc.NewProvider(oidcCtx, googleOIDCIssuer)
@@ -638,6 +657,7 @@ func deregisterDevice() error {
 
 	config.CloudToken = ""
 	config.GoogleIdentity = ""
+	config.CloudIdentity = ""
 
 	if err := SaveConfig(); err != nil {
 		return fmt.Errorf("failed to save configuration after deregistering: %w", err)

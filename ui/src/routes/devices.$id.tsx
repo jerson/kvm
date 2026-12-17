@@ -111,7 +111,7 @@ const cloudLoader = async (params: Params<string>): Promise<CloudLoaderResp> => 
   }
 
   const { device } = (await deviceResp.json()) as {
-    device: { id: string; name: string; user: { googleId: string } };
+    device: { id: string; name: string; user: { email: string } };
   };
 
   return { user, iceConfig, deviceName: device.name || device.id } as CloudLoaderResp;
@@ -774,6 +774,7 @@ export default function KvmIdRoute() {
     <NavbarUser
       isLoggedIn={authMode === "password" || !!user}
       userEmail={user?.email}
+      logoutProvider={user?.oidcLogoutProvider}
       picture={user?.picture}
       links={isOnDevice ? [] : [{ title: "Cloud devices", to: "/devices" }]}
     />
