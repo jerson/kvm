@@ -1,6 +1,7 @@
 package websecure
 
 import (
+	"bytes"
 	"crypto/ecdsa"
 	"crypto/ed25519"
 	"crypto/rand"
@@ -52,10 +53,11 @@ func keyToFile(cert *tls.Certificate, filename string) error {
 			Bytes: b,
 		}
 	case ed25519.PrivateKey:
-		keyBlock = pem.Block{
-			Type:  "ED25519 PRIVATE KEY",
-			Bytes: k,
+		block, err := ed25519KeyBlock(k)
+		if err != nil {
+			return err
 		}
+		keyBlock = *block
 	default:
 		return fmt.Errorf("unknown private key type: %T", k)
 	}
@@ -69,6 +71,46 @@ func keyToFile(cert *tls.Certificate, filename string) error {
 	}
 
 	return nil
+}
+
+func ed25519KeyBlock(key ed25519.PrivateKey) (*pem.Block, error) {
+	der, err := x509.MarshalPKCS8PrivateKey(key)
+	if err != nil {
+		return nil, fmt.Errorf("failed to marshal Ed25519 private key: %w", err)
+	}
+	return &pem.Block{Type: "PRIVATE KEY", Bytes: der}, nil
+}
+
+func loadStoredKeyPair(certFile, keyFile string) (tls.Certificate, error) {
+	certPEM, err := os.ReadFile(certFile)
+	if err != nil {
+		return tls.Certificate{}, err
+	}
+	keyPEM, err := os.ReadFile(keyFile)
+	if err != nil {
+		return tls.Certificate{}, err
+	}
+	cert, err := tls.X509KeyPair(certPEM, keyPEM)
+	if err == nil {
+		return cert, nil
+	}
+
+	// Older JetKVM versions saved raw Ed25519 keys under this PEM label.
+	// Read those files too, but still let TLS check the key against the certificate.
+	block, rest := pem.Decode(keyPEM)
+	if block == nil || block.Type != "ED25519 PRIVATE KEY" ||
+		len(block.Bytes) != ed25519.PrivateKeySize || len(bytes.TrimSpace(rest)) != 0 {
+		return cert, err
+	}
+	key := ed25519.PrivateKey(block.Bytes)
+	if !key.Equal(ed25519.NewKeyFromSeed(key.Seed())) {
+		return cert, fmt.Errorf("invalid stored Ed25519 private key")
+	}
+	pkcs8, err := ed25519KeyBlock(key)
+	if err != nil {
+		return cert, err
+	}
+	return tls.X509KeyPair(certPEM, pem.EncodeToMemory(pkcs8))
 }
 
 func certToFile(cert *tls.Certificate, filename string) error {
